@@ -19,7 +19,11 @@ class FileUploadController extends Controller
         $path = $request->file('csv_file')->storeAs('uploads', $fileName, 'public');
 
         // Procesar el archivo CSV
-        $file = fopen(storage_path('app/public/' . $path), 'r');
+        // Leer desde el mismo disco donde se guardó, no desde una ruta fija.
+        $file = fopen(Storage::disk('public')->path($path), 'r');
+        if ($file === false) {
+            return back()->withErrors(['csv_file' => 'No se pudo leer el archivo subido.']);
+        }
         $data = [];
         while (($row = fgetcsv($file, 1000, ",")) !== FALSE) {
             $data[] = $row;
