@@ -20,10 +20,12 @@ Route::middleware('auth')->group(function () {
 });
 
 //subir csv con register and login 
-Route::get('/upload', function () {
-    return view('upload');
-})->name('upload.form');
+Route::middleware('auth')->group(function () {
+    Route::get('/upload', function () {
+        return view('upload');
+    })->name('upload.form');
 
-Route::post('/upload', [FileUploadController::class, 'upload'])->name('upload.csv');
+    Route::post('/upload', [FileUploadController::class, 'upload'])->name('upload.csv');
+});
 
 require __DIR__.'/auth.php';
