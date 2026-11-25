@@ -16,11 +16,12 @@ class FileUploadController extends Controller
 
         // Almacenar archivo
         $fileName = time() . '-' . $request->file('csv_file')->getClientOriginalName();
-        $path = $request->file('csv_file')->storeAs('uploads', $fileName, 'public');
+        // Disco local (privado): el CSV no queda accesible por URL aunque exista storage:link.
+        $path = $request->file('csv_file')->storeAs('uploads', $fileName, 'local');
 
         // Procesar el archivo CSV
         // Leer desde el mismo disco donde se guardó, no desde una ruta fija.
-        $file = fopen(Storage::disk('public')->path($path), 'r');
+        $file = fopen(Storage::disk('local')->path($path), 'r');
         if ($file === false) {
             return back()->withErrors(['csv_file' => 'No se pudo leer el archivo subido.']);
         }
