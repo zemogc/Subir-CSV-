@@ -27,6 +27,7 @@ class FileUploadTest extends TestCase
 
     public function test_authenticated_users_can_upload_a_csv(): void
     {
+        Storage::fake('local');
         Storage::fake('public');
         $user = User::factory()->create();
         $file = UploadedFile::fake()->createWithContent('datos.csv', "nombre,edad\nAna,30\n");
@@ -36,6 +37,8 @@ class FileUploadTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('success');
 
-        $this->assertCount(1, Storage::disk('public')->files('uploads'));
+        // Se guarda en el disco privado y nunca en el público (servido por /storage).
+        $this->assertCount(1, Storage::disk('local')->files('uploads'));
+        $this->assertCount(0, Storage::disk('public')->allFiles());
     }
 }
