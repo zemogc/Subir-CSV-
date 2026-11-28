@@ -15,6 +15,9 @@
                     <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                         {{ __('Dashboard') }}
                     </x-nav-link>
+                    <x-nav-link :href="route('upload.form')" :active="request()->routeIs('upload.*')">
+                        Subir CSV
+                    </x-nav-link>
                 </div>
             </div>
 

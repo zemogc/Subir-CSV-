@@ -2,37 +2,88 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Upload;
+use App\Support\CsvReader;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FileUploadController extends Controller
 {
-    public function upload(Request $request)
+    /** Formulario de carga y lista de los CSV del usuario. */
+    public function index(Request $request): View
     {
-        // Validar que el archivo es un CSV / de otra forma no sera aceptado.
+        return view('upload', [
+            'uploads' => $request->user()->uploads()->latest()->paginate(10),
+        ]);
+    }
+
+    public function upload(Request $request): RedirectResponse
+    {
         $request->validate([
-            'csv_file' => 'required|mimes:csv,txt|max:2048',
+            'csv_file' => 'required|file|mimes:csv,txt|max:2048',
         ]);
 
-        // Almacenar archivo
-        // Nombre generado por el servidor (nunca el del cliente) y disco local (privado):
+        // Disco local (privado) y nombre generado por el servidor, nunca el del cliente:
         // el CSV no queda accesible por URL aunque exista storage:link.
-        $path = $request->file('csv_file')->store('uploads', 'local');
+        $file = $request->file('csv_file');
+        $path = $file->store('uploads', 'local');
+        $absolute = Storage::disk('local')->path($path);
 
-        // Procesar el archivo CSV
-        // Leer desde el mismo disco donde se guardó, no desde una ruta fija.
-        $file = fopen(Storage::disk('local')->path($path), 'r');
-        if ($file === false) {
-            return back()->withErrors(['csv_file' => 'No se pudo leer el archivo subido.']);
+        $delimiter = CsvReader::detectDelimiter($absolute);
+        $summary = CsvReader::summarize($absolute, $delimiter);
+
+        if ($summary['columns'] === 0) {
+            Storage::disk('local')->delete($path);
+
+            return back()->withErrors(['csv_file' => 'El archivo está vacío o no es un CSV válido.']);
         }
-        $data = [];
-        while (($row = fgetcsv($file, 1000, ',')) !== false) {
-            $data[] = $row;
-        }
-        fclose($file);
 
-        // Manejo de datos de csv según logica de rrecepción
+        $request->user()->uploads()->create([
+            'original_name' => $file->getClientOriginalName(),
+            'path' => $path,
+            'size' => $file->getSize(),
+            'delimiter' => $delimiter,
+            'rows' => $summary['rows'],
+            'columns' => $summary['columns'],
+        ]);
 
-        return back()->with('success', 'Archivo subido y procesado correctamente.');
+        return redirect()->route('upload.form')
+            ->with('success', "Archivo subido: {$summary['rows']} filas y {$summary['columns']} columnas.");
+    }
+
+    public function show(Request $request, Upload $upload): View
+    {
+        $this->authorizeOwner($request, $upload);
+
+        return view('upload-show', [
+            'upload' => $upload,
+            'preview' => CsvReader::preview(Storage::disk('local')->path($upload->path), $upload->delimiter),
+        ]);
+    }
+
+    public function download(Request $request, Upload $upload): StreamedResponse
+    {
+        $this->authorizeOwner($request, $upload);
+
+        return Storage::disk('local')->download($upload->path, $upload->original_name);
+    }
+
+    public function destroy(Request $request, Upload $upload): RedirectResponse
+    {
+        $this->authorizeOwner($request, $upload);
+
+        Storage::disk('local')->delete($upload->path);
+        $upload->delete();
+
+        return redirect()->route('upload.form')->with('success', 'Archivo eliminado.');
+    }
+
+    /** Un usuario solo ve y modifica sus propios archivos (404 para no revelar que existen). */
+    private function authorizeOwner(Request $request, Upload $upload): void
+    {
+        abort_unless($upload->user_id === $request->user()->id, 404);
     }
 }

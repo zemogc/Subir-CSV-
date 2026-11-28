@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Upload;
 use App\Models\User;
+use App\Support\CsvReader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -11,6 +13,11 @@ use Tests\TestCase;
 class FileUploadTest extends TestCase
 {
     use RefreshDatabase;
+
+    private function csv(string $name = 'datos.csv', string $content = "nombre,edad\nAna,30\nLuis,41\n"): UploadedFile
+    {
+        return UploadedFile::fake()->createWithContent($name, $content);
+    }
 
     public function test_guests_are_redirected_to_login(): void
     {
@@ -22,23 +29,88 @@ class FileUploadTest extends TestCase
     {
         $user = User::factory()->create();
 
-        $this->actingAs($user)->get('/upload')->assertOk();
+        $this->actingAs($user)->get('/upload')->assertOk()->assertSee('Todavía no has subido');
     }
 
-    public function test_authenticated_users_can_upload_a_csv(): void
+    public function test_a_csv_is_stored_privately_and_summarized(): void
     {
         Storage::fake('local');
         Storage::fake('public');
         $user = User::factory()->create();
-        $file = UploadedFile::fake()->createWithContent('datos.csv', "nombre,edad\nAna,30\n");
 
         $this->actingAs($user)
-            ->post('/upload', ['csv_file' => $file])
-            ->assertRedirect()
+            ->post('/upload', ['csv_file' => $this->csv()])
+            ->assertRedirect('/upload')
             ->assertSessionHas('success');
 
-        // Se guarda en el disco privado y nunca en el público (servido por /storage).
+        // Disco privado y nunca el público (servido por /storage).
         $this->assertCount(1, Storage::disk('local')->files('uploads'));
         $this->assertCount(0, Storage::disk('public')->allFiles());
+
+        $upload = $user->uploads()->first();
+        $this->assertSame('datos.csv', $upload->original_name);
+        $this->assertSame(2, $upload->rows);
+        $this->assertSame(2, $upload->columns);
+        // El nombre en disco lo genera el servidor, no el cliente.
+        $this->assertStringNotContainsString('datos', $upload->path);
+    }
+
+    public function test_semicolon_csv_with_bom_is_detected(): void
+    {
+        Storage::fake('local');
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->post('/upload', ['csv_file' => $this->csv('co.csv', "\xEF\xBB\xBFid;ciudad\n1;Cali\n2;Bogotá\n3;Medellín\n")]);
+
+        $upload = $user->uploads()->first();
+        $this->assertSame(';', $upload->delimiter);
+        $this->assertSame(3, $upload->rows);
+
+        $preview = CsvReader::preview(Storage::disk('local')->path($upload->path), ';');
+        $this->assertSame(['id', 'ciudad'], $preview['header']);
+        $this->assertSame(['1', 'Cali'], $preview['rows'][0]);
+    }
+
+    public function test_empty_and_non_csv_files_are_rejected(): void
+    {
+        Storage::fake('local');
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->post('/upload', ['csv_file' => $this->csv('vacio.csv', '')])
+            ->assertSessionHasErrors('csv_file');
+        $this->actingAs($user)->post('/upload', ['csv_file' => UploadedFile::fake()->create('foto.png', 10, 'image/png')])
+            ->assertSessionHasErrors('csv_file');
+
+        $this->assertSame(0, Upload::count());
+        $this->assertCount(0, Storage::disk('local')->allFiles());
+    }
+
+    public function test_owner_can_preview_download_and_delete(): void
+    {
+        Storage::fake('local');
+        $user = User::factory()->create();
+        $this->actingAs($user)->post('/upload', ['csv_file' => $this->csv()]);
+        $upload = $user->uploads()->first();
+
+        $this->actingAs($user)->get(route('upload.show', $upload))->assertOk()->assertSee('Ana');
+        $this->actingAs($user)->get(route('upload.download', $upload))->assertOk()->assertDownload('datos.csv');
+
+        $this->actingAs($user)->delete(route('upload.destroy', $upload))->assertRedirect('/upload');
+        $this->assertSame(0, Upload::count());
+        $this->assertCount(0, Storage::disk('local')->allFiles());
+    }
+
+    public function test_other_users_cannot_access_someone_elses_file(): void
+    {
+        Storage::fake('local');
+        $owner = User::factory()->create();
+        $intruder = User::factory()->create();
+        $this->actingAs($owner)->post('/upload', ['csv_file' => $this->csv()]);
+        $upload = $owner->uploads()->first();
+
+        $this->actingAs($intruder)->get(route('upload.show', $upload))->assertNotFound();
+        $this->actingAs($intruder)->get(route('upload.download', $upload))->assertNotFound();
+        $this->actingAs($intruder)->delete(route('upload.destroy', $upload))->assertNotFound();
+        $this->assertSame(1, Upload::count());
     }
 }
