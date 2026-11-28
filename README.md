@@ -4,9 +4,11 @@ Aplicación web en Laravel para que usuarios registrados suban archivos CSV. El 
 guarda con un nombre único y se lee fila por fila, listo para conectar la lógica de negocio que
 procese los datos.
 
+[![CI](https://github.com/zemogc/Subir-CSV-/actions/workflows/ci.yml/badge.svg)](https://github.com/zemogc/Subir-CSV-/actions/workflows/ci.yml)
 ![PHP](https://img.shields.io/badge/PHP-8.3%2B-777BB4?logo=php&logoColor=white)
 ![Laravel](https://img.shields.io/badge/Laravel-13-FF2D20?logo=laravel&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3-06B6D4?logo=tailwindcss&logoColor=white)
+![Pruebas](https://img.shields.io/badge/pruebas-32_pasando-2ea44f)
 
 ## Funcionalidades
 
@@ -23,6 +25,16 @@ procese los datos.
 - **Mis archivos:** lista paginada con filas y columnas, vista previa de las primeras 50 filas,
   descarga y eliminación. Cada usuario solo ve los suyos (los demás reciben 404).
 - **Lectura en streaming** con `fgetcsv`: no carga el archivo completo en memoria.
+
+## Capturas
+
+| Mis archivos | Vista previa |
+| --- | --- |
+| ![Lista de archivos subidos, con filas, columnas y acciones](docs/archivos.png) | ![Vista previa de las filas de un CSV](docs/vista-previa.png) |
+
+<p align="center"><img src="docs/registro.png" alt="Pantalla de registro" width="480"></p>
+
+_Capturas de la app corriendo en local con un CSV de ejemplo inventado ([`docs/ejemplo.csv`](docs/ejemplo.csv), separador `;`). La interfaz de Breeze viene en inglés por `APP_LOCALE=en` en `.env.example`; los mensajes del módulo de carga están en español._
 
 ## Stack
 
@@ -57,7 +69,7 @@ php artisan serve
 ```
 
 La aplicación queda en `http://localhost:8000`. Crea una cuenta en **Registrarse** y entra a
-`/upload` para subir un CSV.
+`/upload` para subir un CSV (puedes probar con [`docs/ejemplo.csv`](docs/ejemplo.csv)).
 
 ## Pruebas y estilo
 
