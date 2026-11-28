@@ -15,7 +15,7 @@ class FileUploadController extends Controller
         ]);
 
         // Almacenar archivo
-        $fileName = time() . '-' . $request->file('csv_file')->getClientOriginalName();
+        $fileName = time().'-'.$request->file('csv_file')->getClientOriginalName();
         $path = $request->file('csv_file')->storeAs('uploads', $fileName, 'public');
 
         // Procesar el archivo CSV
@@ -25,7 +25,7 @@ class FileUploadController extends Controller
             return back()->withErrors(['csv_file' => 'No se pudo leer el archivo subido.']);
         }
         $data = [];
-        while (($row = fgetcsv($file, 1000, ",")) !== FALSE) {
+        while (($row = fgetcsv($file, 1000, ',')) !== false) {
             $data[] = $row;
         }
         fclose($file);
