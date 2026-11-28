@@ -18,13 +18,13 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
-//subir csv con register and login
-Route::middleware('auth')->group(function () {
-    Route::get('/upload', function () {
-        return view('upload');
-    })->name('upload.form');
-
-    Route::post('/upload', [FileUploadController::class, 'upload'])->name('upload.csv');
+// Carga y consulta de CSV (solo usuarios autenticados; cada uno ve únicamente los suyos).
+Route::middleware('auth')->prefix('upload')->group(function () {
+    Route::get('/', [FileUploadController::class, 'index'])->name('upload.form');
+    Route::post('/', [FileUploadController::class, 'upload'])->name('upload.csv');
+    Route::get('/{upload}', [FileUploadController::class, 'show'])->name('upload.show');
+    Route::get('/{upload}/download', [FileUploadController::class, 'download'])->name('upload.download');
+    Route::delete('/{upload}', [FileUploadController::class, 'destroy'])->name('upload.destroy');
 });
 
 require __DIR__.'/auth.php';
