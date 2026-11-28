@@ -15,8 +15,8 @@ procese los datos.
 - **Carga de CSV** en `/upload`, solo para usuarios autenticados. Los visitantes se redirigen al
   inicio de sesión.
 - **Validación** del archivo: obligatorio, extensión `csv` o `txt` y máximo 2 MB.
-- **Almacenamiento** en `storage/app/public/uploads`, con la marca de tiempo antepuesta al nombre
-  original para no sobrescribir archivos.
+- **Almacenamiento privado** en `storage/app/uploads` (disco `local`, no accesible por URL), con
+  un nombre aleatorio generado por el servidor, nunca el que envía el cliente.
 - **Lectura** del archivo con `fgetcsv` desde el mismo disco donde se guardó.
 
 ## Stack
@@ -62,7 +62,7 @@ vendor/bin/pint --test  # estilo de código (vendor/bin/pint para corregir)
 ```
 
 `tests/Feature/FileUploadTest.php` cubre la redirección de visitantes, el acceso al formulario y la
-carga de un CSV sobre un disco falso (`Storage::fake`).
+carga de un CSV sobre discos falsos (`Storage::fake`), y que el archivo no quede en el disco público.
 
 ## Estructura
 
@@ -77,6 +77,4 @@ tests/Feature/FileUploadTest.php                # pruebas de la carga
 
 - Las filas leídas todavía no se guardan ni se transforman: ese es el punto donde se conecta la
   lógica de negocio (`FileUploadController::upload`).
-- Los archivos se guardan en el disco `public`. Si se ejecuta `php artisan storage:link`, quedan
-  accesibles por URL; para datos sensibles conviene usar el disco `local` (privado).
 - El formulario de `/upload` aún no usa el layout de Breeze.
