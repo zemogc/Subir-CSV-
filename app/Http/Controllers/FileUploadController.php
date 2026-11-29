@@ -73,7 +73,8 @@ class FileUploadController extends Controller
 
     public function destroy(Request $request, Upload $upload): RedirectResponse
     {
-        $this->authorizeOwner($request, $upload);
+        // Borrar el registro debe funcionar aunque el archivo ya no exista.
+        $this->authorizeOwner($request, $upload, needsFile: false);
 
         Storage::disk('local')->delete($upload->path);
         $upload->delete();
@@ -81,9 +82,14 @@ class FileUploadController extends Controller
         return redirect()->route('upload.form')->with('success', 'Archivo eliminado.');
     }
 
-    /** Un usuario solo ve y modifica sus propios archivos (404 para no revelar que existen). */
-    private function authorizeOwner(Request $request, Upload $upload): void
+    /**
+     * Un usuario solo ve y descarga sus propios archivos (404 para no revelar que existen).
+     * Si el CSV ya no está en disco (restauración parcial, borrado a mano) también es 404,
+     * no un error 500 al leerlo o descargarlo.
+     */
+    private function authorizeOwner(Request $request, Upload $upload, bool $needsFile = true): void
     {
         abort_unless($upload->user_id === $request->user()->id, 404);
+        abort_if($needsFile && ! Storage::disk('local')->exists($upload->path), 404);
     }
 }
