@@ -113,4 +113,36 @@ class FileUploadTest extends TestCase
         $this->actingAs($intruder)->delete(route('upload.destroy', $upload))->assertNotFound();
         $this->assertSame(1, Upload::count());
     }
+
+    public function test_deleting_the_account_removes_its_csv_files_but_not_others(): void
+    {
+        Storage::fake('local');
+        $leaving = User::factory()->create();
+        $staying = User::factory()->create();
+        $this->actingAs($leaving)->post('/upload', ['csv_file' => $this->csv('a.csv')]);
+        $this->actingAs($leaving)->post('/upload', ['csv_file' => $this->csv('b.csv')]);
+        $this->actingAs($staying)->post('/upload', ['csv_file' => $this->csv('c.csv')]);
+        $kept = $staying->uploads()->first()->path;
+        $this->assertCount(3, Storage::disk('local')->allFiles());
+
+        $this->actingAs($leaving)->delete('/profile', ['password' => 'password'])->assertRedirect('/');
+
+        $this->assertNull($leaving->fresh());
+        $this->assertSame([$kept], Storage::disk('local')->allFiles());
+        $this->assertSame(1, Upload::count());
+    }
+
+    public function test_a_file_missing_on_disk_is_404_and_can_still_be_deleted(): void
+    {
+        Storage::fake('local');
+        $user = User::factory()->create();
+        $this->actingAs($user)->post('/upload', ['csv_file' => $this->csv()]);
+        $upload = $user->uploads()->first();
+        Storage::disk('local')->delete($upload->path);
+
+        $this->actingAs($user)->get(route('upload.show', $upload))->assertNotFound();
+        $this->actingAs($user)->get(route('upload.download', $upload))->assertNotFound();
+        $this->actingAs($user)->delete(route('upload.destroy', $upload))->assertRedirect('/upload');
+        $this->assertSame(0, Upload::count());
+    }
 }
