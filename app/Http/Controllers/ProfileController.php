@@ -7,6 +7,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Redirect;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class ProfileController extends Controller
@@ -47,10 +48,14 @@ class ProfileController extends Controller
         ]);
 
         $user = $request->user();
+        // Las filas de uploads se borran en cascada con el usuario, pero los CSV viven en
+        // disco: sin esto quedarían ahí para siempre, con los datos de alguien que se fue.
+        $paths = $user->uploads()->pluck('path')->all();
 
         Auth::logout();
 
         $user->delete();
+        Storage::disk('local')->delete($paths);
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

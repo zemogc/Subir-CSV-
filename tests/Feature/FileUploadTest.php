@@ -71,6 +71,28 @@ class FileUploadTest extends TestCase
         $this->assertSame(['1', 'Cali'], $preview['rows'][0]);
     }
 
+    public function test_delimiter_is_detected_past_blank_lines_and_multiline_headers(): void
+    {
+        Storage::fake('local');
+        $user = User::factory()->create();
+
+        // Línea vacía antes de la cabecera, y cabecera con un salto de línea dentro de las
+        // comillas (Alt+Enter en Excel): el separador sale del primer registro, no de la
+        // primera línea física.
+        $this->actingAs($user)->post('/upload', ['csv_file' => $this->csv('a.csv', "\nid;ciudad\n1;Cali\n")]);
+        $this->actingAs($user)->post('/upload', ['csv_file' => $this->csv('b.csv', "\"Fecha de\nnacimiento\";ciudad\n1990-01-02;Cali\n")]);
+
+        [$blank, $multiline] = $user->uploads()->orderBy('id')->get()->all();
+        $this->assertSame(';', $blank->delimiter);
+        $this->assertSame(2, $blank->columns);
+        $this->assertSame(';', $multiline->delimiter);
+        $this->assertSame(1, $multiline->rows);
+
+        $preview = CsvReader::preview(Storage::disk('local')->path($multiline->path), $multiline->delimiter);
+        $this->assertSame(["Fecha de\nnacimiento", 'ciudad'], $preview['header']);
+        $this->assertSame(['1990-01-02', 'Cali'], $preview['rows'][0]);
+    }
+
     public function test_empty_and_non_csv_files_are_rejected(): void
     {
         Storage::fake('local');
@@ -112,5 +134,37 @@ class FileUploadTest extends TestCase
         $this->actingAs($intruder)->get(route('upload.download', $upload))->assertNotFound();
         $this->actingAs($intruder)->delete(route('upload.destroy', $upload))->assertNotFound();
         $this->assertSame(1, Upload::count());
+    }
+
+    public function test_deleting_the_account_removes_its_csv_files_but_not_others(): void
+    {
+        Storage::fake('local');
+        $leaving = User::factory()->create();
+        $staying = User::factory()->create();
+        $this->actingAs($leaving)->post('/upload', ['csv_file' => $this->csv('a.csv')]);
+        $this->actingAs($leaving)->post('/upload', ['csv_file' => $this->csv('b.csv')]);
+        $this->actingAs($staying)->post('/upload', ['csv_file' => $this->csv('c.csv')]);
+        $kept = $staying->uploads()->first()->path;
+        $this->assertCount(3, Storage::disk('local')->allFiles());
+
+        $this->actingAs($leaving)->delete('/profile', ['password' => 'password'])->assertRedirect('/');
+
+        $this->assertNull($leaving->fresh());
+        $this->assertSame([$kept], Storage::disk('local')->allFiles());
+        $this->assertSame(1, Upload::count());
+    }
+
+    public function test_a_file_missing_on_disk_is_404_and_can_still_be_deleted(): void
+    {
+        Storage::fake('local');
+        $user = User::factory()->create();
+        $this->actingAs($user)->post('/upload', ['csv_file' => $this->csv()]);
+        $upload = $user->uploads()->first();
+        Storage::disk('local')->delete($upload->path);
+
+        $this->actingAs($user)->get(route('upload.show', $upload))->assertNotFound();
+        $this->actingAs($user)->get(route('upload.download', $upload))->assertNotFound();
+        $this->actingAs($user)->delete(route('upload.destroy', $upload))->assertRedirect('/upload');
+        $this->assertSame(0, Upload::count());
     }
 }
