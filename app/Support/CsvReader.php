@@ -15,7 +15,7 @@ class CsvReader
     public static function detectDelimiter(string $absolutePath): string
     {
         $handle = fopen($absolutePath, 'r');
-        $line = $handle ? (string) fgets($handle) : '';
+        $line = $handle ? self::firstRecord($handle) : '';
         if ($handle) {
             fclose($handle);
         }
@@ -36,6 +36,28 @@ class CsvReader
         }
 
         return $best;
+    }
+
+    /**
+     * Primer registro con datos, como lo leerá fgetcsv: salta las líneas vacías del principio
+     * y sigue leyendo mientras un campo entre comillas traiga saltos de línea.
+     *
+     * @param  resource  $handle
+     */
+    private static function firstRecord($handle): string
+    {
+        $record = '';
+        while (($line = fgets($handle)) !== false) {
+            if ($record === '' && trim(self::stripBom($line)) === '') {
+                continue;
+            }
+            $record .= $line;
+            if (substr_count($record, '"') % 2 === 0) {
+                break;
+            }
+        }
+
+        return $record;
     }
 
     /**

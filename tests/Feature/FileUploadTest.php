@@ -71,6 +71,28 @@ class FileUploadTest extends TestCase
         $this->assertSame(['1', 'Cali'], $preview['rows'][0]);
     }
 
+    public function test_delimiter_is_detected_past_blank_lines_and_multiline_headers(): void
+    {
+        Storage::fake('local');
+        $user = User::factory()->create();
+
+        // Línea vacía antes de la cabecera, y cabecera con un salto de línea dentro de las
+        // comillas (Alt+Enter en Excel): el separador sale del primer registro, no de la
+        // primera línea física.
+        $this->actingAs($user)->post('/upload', ['csv_file' => $this->csv('a.csv', "\nid;ciudad\n1;Cali\n")]);
+        $this->actingAs($user)->post('/upload', ['csv_file' => $this->csv('b.csv', "\"Fecha de\nnacimiento\";ciudad\n1990-01-02;Cali\n")]);
+
+        [$blank, $multiline] = $user->uploads()->orderBy('id')->get()->all();
+        $this->assertSame(';', $blank->delimiter);
+        $this->assertSame(2, $blank->columns);
+        $this->assertSame(';', $multiline->delimiter);
+        $this->assertSame(1, $multiline->rows);
+
+        $preview = CsvReader::preview(Storage::disk('local')->path($multiline->path), $multiline->delimiter);
+        $this->assertSame(["Fecha de\nnacimiento", 'ciudad'], $preview['header']);
+        $this->assertSame(['1990-01-02', 'Cali'], $preview['rows'][0]);
+    }
+
     public function test_empty_and_non_csv_files_are_rejected(): void
     {
         Storage::fake('local');
