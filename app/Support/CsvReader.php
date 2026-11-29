@@ -6,7 +6,8 @@ use Generator;
 
 /**
  * Lectura en streaming de un CSV: detecta el delimitador (coma, punto y coma, tabulación),
- * ignora el BOM de UTF-8 y las líneas vacías, y nunca carga el archivo completo en memoria.
+ * ignora el BOM de UTF-8 y las líneas vacías, acepta finales de línea CRLF, LF y CR (Mac clásico),
+ * y nunca carga el archivo completo en memoria.
  */
 class CsvReader
 {
@@ -14,7 +15,7 @@ class CsvReader
 
     public static function detectDelimiter(string $absolutePath): string
     {
-        $handle = fopen($absolutePath, 'r');
+        $handle = self::open($absolutePath);
         $line = $handle ? self::firstRecord($handle) : '';
         if ($handle) {
             fclose($handle);
@@ -65,7 +66,7 @@ class CsvReader
      */
     public static function rows(string $absolutePath, string $delimiter = ','): Generator
     {
-        $handle = fopen($absolutePath, 'r');
+        $handle = self::open($absolutePath);
         if ($handle === false) {
             return;
         }
@@ -129,6 +130,11 @@ class CsvReader
             $rows[] = $row;
         }
 
+        // Filas con más o menos celdas que la cabecera: se rellenan para que la tabla quede cuadrada.
+        $width = max([count($header), ...array_map(count(...), $rows)]);
+        $header = array_pad($header, $width, '');
+        $rows = array_map(fn (array $row) => array_pad($row, $width, ''), $rows);
+
         return ['header' => $header, 'rows' => $rows];
     }
 
@@ -143,5 +149,16 @@ class CsvReader
     private static function stripBom(string $text): string
     {
         return str_starts_with($text, "\xEF\xBB\xBF") ? substr($text, 3) : $text;
+    }
+
+    /** @return resource|false */
+    private static function open(string $absolutePath)
+    {
+        $handle = fopen($absolutePath, 'r');
+        if ($handle !== false) {
+            LoneCarriageReturnFilter::attach($handle);
+        }
+
+        return $handle;
     }
 }

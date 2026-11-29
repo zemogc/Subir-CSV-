@@ -24,6 +24,14 @@ class FileUploadController extends Controller
     {
         $request->validate([
             'csv_file' => 'required|file|mimes:csv,txt|max:2048',
+        ], [
+            'csv_file.required' => 'Selecciona un archivo CSV.',
+            'csv_file.file' => 'Selecciona un archivo CSV.',
+            'csv_file.mimes' => 'El archivo debe ser un CSV o TXT.',
+            'csv_file.max' => 'El archivo supera el tamaño máximo de 2 MB.',
+            // PHP descarta el archivo si supera upload_max_filesize: el mensaje por defecto
+            // ("failed to upload") no le dice al usuario que el problema es el tamaño.
+            'csv_file.uploaded' => 'El archivo no se pudo subir: el tamaño máximo es 2 MB.',
         ]);
 
         // Disco local (privado) y nombre generado por el servidor, nunca el del cliente:
