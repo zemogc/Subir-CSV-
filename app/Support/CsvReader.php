@@ -21,10 +21,14 @@ class CsvReader
         }
         $line = self::stripBom($line);
 
+        // Las comillas alternan dentro/fuera ("" escapado alterna dos veces): solo se cuentan
+        // los separadores que quedan fuera de un campo entre comillas.
+        $outside = implode('', array_filter(explode('"', $line), fn ($k) => $k % 2 === 0, ARRAY_FILTER_USE_KEY));
+
         $best = ',';
         $max = 0;
         foreach (self::DELIMITERS as $delimiter) {
-            $count = substr_count($line, $delimiter);
+            $count = substr_count($outside, $delimiter);
             if ($count > $max) {
                 $max = $count;
                 $best = $delimiter;
@@ -54,7 +58,10 @@ class CsvReader
                     $row[0] = self::stripBom((string) $row[0]);
                     $first = false;
                 }
-                yield $row;
+                if (trim(implode('', $row)) === '') {
+                    continue; // fila sin datos (p. ej. ";;" que exporta Excel)
+                }
+                yield array_map(self::toUtf8(...), $row);
             }
         } finally {
             fclose($handle);
@@ -101,6 +108,14 @@ class CsvReader
         }
 
         return ['header' => $header, 'rows' => $rows];
+    }
+
+    /** Excel en español guarda los CSV en Windows-1252 si no se elige "CSV UTF-8". */
+    private static function toUtf8(?string $cell): ?string
+    {
+        return $cell === null || mb_check_encoding($cell, 'UTF-8')
+            ? $cell
+            : mb_convert_encoding($cell, 'UTF-8', 'Windows-1252');
     }
 
     private static function stripBom(string $text): string
