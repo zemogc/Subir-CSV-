@@ -13,6 +13,9 @@
                 @if ($upload->rows > count($preview['rows']))
                     Vista previa de las primeras {{ count($preview['rows']) }} filas.
                 @endif
+                @if ($preview['columns'] > count($preview['header']))
+                    Se muestran las primeras {{ count($preview['header']) }} de {{ number_format($preview['columns']) }} columnas.
+                @endif
             </p>
 
             <div class="bg-white shadow sm:rounded-lg overflow-x-auto">

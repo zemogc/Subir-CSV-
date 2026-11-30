@@ -22,8 +22,11 @@ class FileUploadController extends Controller
 
     public function upload(Request $request): RedirectResponse
     {
+        // mimes mira el contenido, no la extensión: un CSV que empieza por "ID;P" (ID;Producto,
+        // ID;Pedido, ID;Paciente...) es para libmagic un SYLK (application/x-sylk, extensión
+        // sylk), el formato de texto que Excel también confunde con él. Se acepta como CSV.
         $request->validate([
-            'csv_file' => 'required|file|mimes:csv,txt|max:2048',
+            'csv_file' => 'required|file|mimes:csv,txt,sylk|max:2048',
         ], [
             'csv_file.required' => 'Selecciona un archivo CSV.',
             'csv_file.file' => 'Selecciona un archivo CSV.',
