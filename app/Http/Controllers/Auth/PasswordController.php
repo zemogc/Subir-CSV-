@@ -16,7 +16,9 @@ class PasswordController extends Controller
     public function update(Request $request): RedirectResponse
     {
         $validated = $request->validateWithBag('updatePassword', [
-            'current_password' => ['required', 'current_password'],
+            // bail + string: con current_password[]=... la regla llama a password_verify con un
+            // arreglo y la petición acaba en 500 (TypeError) en vez de un error de validación.
+            'current_password' => ['bail', 'required', 'string', 'current_password'],
             'password' => ['required', Password::defaults(), 'confirmed'],
         ]);
 
