@@ -50,7 +50,7 @@ class FileUploadController extends Controller
         }
 
         $request->user()->uploads()->create([
-            'original_name' => $file->getClientOriginalName(),
+            'original_name' => self::clientFileName($file->getClientOriginalName()),
             'path' => $path,
             'size' => $file->getSize(),
             'delimiter' => $delimiter,
@@ -60,6 +60,20 @@ class FileUploadController extends Controller
 
         return redirect()->route('upload.form')
             ->with('success', "Archivo subido: {$summary['rows']} filas y {$summary['columns']} columnas.");
+    }
+
+    /**
+     * Nombre del archivo como lo ve el usuario en su equipo. Los navegadores (norma HTML de
+     * multipart/form-data) envían las comillas y los saltos de línea del nombre como %22, %0A
+     * y %0D, y PHP no los decodifica: «Informe "Q3".csv» se listaba, se mostraba y se
+     * descargaba como «Informe %22Q3%22.csv». Los saltos de línea y demás caracteres de
+     * control pasan a espacios (no caben en una línea de la lista ni en una cabecera HTTP).
+     */
+    private static function clientFileName(string $name): string
+    {
+        $name = str_replace(['%22', '%0D', '%0A'], ['"', "\r", "\n"], $name);
+
+        return trim((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $name));
     }
 
     public function show(Request $request, Upload $upload): View

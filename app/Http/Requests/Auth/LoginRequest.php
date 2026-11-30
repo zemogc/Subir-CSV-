@@ -21,6 +21,18 @@ class LoginRequest extends FormRequest
     }
 
     /**
+     * El registro y el perfil solo aceptan correos en minúsculas (regla `lowercase`), pero en
+     * SQLite y PostgreSQL `email = ?` distingue mayúsculas: «Ana@correo.com» no encontraba a
+     * «ana@correo.com» y el inicio de sesión fallaba con la contraseña correcta.
+     */
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('email'))) {
+            $this->merge(['email' => Str::lower($this->input('email'))]);
+        }
+    }
+
+    /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, Rule|array|string>

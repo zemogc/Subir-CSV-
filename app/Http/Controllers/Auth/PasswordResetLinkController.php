@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -26,6 +27,12 @@ class PasswordResetLinkController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        // Los correos se guardan en minúsculas y la búsqueda distingue mayúsculas en SQLite y
+        // PostgreSQL: sin esto «Ana@correo.com» no encuentra la cuenta (ver LoginRequest).
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => Str::lower($request->input('email'))]);
+        }
+
         $request->validate([
             'email' => ['required', 'email'],
         ]);

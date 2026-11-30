@@ -30,6 +30,12 @@ class NewPasswordController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        // Los correos se guardan en minúsculas y la búsqueda distingue mayúsculas en SQLite y
+        // PostgreSQL: sin esto «Ana@correo.com» no encuentra la cuenta (ver LoginRequest).
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => Str::lower($request->input('email'))]);
+        }
+
         $request->validate([
             'token' => ['required'],
             'email' => ['required', 'email'],
