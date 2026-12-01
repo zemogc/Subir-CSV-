@@ -59,6 +59,7 @@
                                                   onsubmit="return confirm('¿Eliminar este archivo?')">
                                                 @csrf
                                                 @method('DELETE')
+                                                <input type="hidden" name="page" value="{{ $uploads->currentPage() }}">
                                                 <button type="submit" class="ms-3 text-red-600 hover:underline">Eliminar</button>
                                             </form>
                                         </td>

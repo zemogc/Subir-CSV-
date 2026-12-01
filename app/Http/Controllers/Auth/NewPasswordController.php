@@ -31,7 +31,9 @@ class NewPasswordController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $request->validate([
-            'token' => ['required'],
+            // string: con token[]=... y un enlace de restablecimiento pendiente, el arreglo llega
+            // a password_verify al comprobar el token y la petición acaba en 500 (TypeError).
+            'token' => ['required', 'string'],
             'email' => ['required', 'email'],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
         ]);

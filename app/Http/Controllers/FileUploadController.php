@@ -4,19 +4,33 @@ namespace App\Http\Controllers;
 
 use App\Models\Upload;
 use App\Support\CsvReader;
+use Illuminate\Http\Middleware\SetCacheHeaders;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-class FileUploadController extends Controller
+class FileUploadController extends Controller implements HasMiddleware
 {
     /** Formulario de carga y lista de los CSV del usuario. */
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
+        $uploads = $request->user()->uploads()->latest()->paginate(10);
+
+        // Una página que ya no existe (enlace viejo, o se borró el último archivo de la última
+        // página) no está vacía porque el usuario no tenga archivos: se va a la última que hay.
+        if ($uploads->isEmpty() && $uploads->currentPage() > 1) {
+            // El aviso «Archivo eliminado.» tiene que llegar a la página final, no a esta.
+            $request->session()->reflash();
+
+            return redirect()->route('upload.form', self::pageQuery($uploads->lastPage()));
+        }
+
         return view('upload', [
-            'uploads' => $request->user()->uploads()->latest()->paginate(10),
+            'uploads' => $uploads,
         ]);
     }
 
@@ -87,7 +101,16 @@ class FileUploadController extends Controller
         Storage::disk('local')->delete($upload->path);
         $upload->delete();
 
-        return redirect()->route('upload.form')->with('success', 'Archivo eliminado.');
+        // Se vuelve a la página de la lista desde la que se borró (campo oculto del formulario);
+        // si era su último archivo, index() lleva a la nueva última página.
+        return redirect()->route('upload.form', self::pageQuery($request->integer('page')))
+            ->with('success', 'Archivo eliminado.');
+    }
+
+    /** @return array{page?: int} */
+    private static function pageQuery(int $page): array
+    {
+        return $page > 1 ? ['page' => $page] : [];
     }
 
     /**
@@ -99,5 +122,19 @@ class FileUploadController extends Controller
     {
         abort_unless($upload->user_id === $request->user()->id, 404);
         abort_if($needsFile && ! Storage::disk('local')->exists($upload->path), 404);
+    }
+
+    /**
+     * La lista, la vista previa y la descarga muestran datos privados: con el «no-cache» por
+     * defecto el navegador las guarda en disco y, tras cerrar la sesión en un equipo compartido,
+     * el botón Atrás vuelve a mostrar el CSV sin pedirlo al servidor. no-store lo impide.
+     *
+     * @return list<Middleware>
+     */
+    public static function middleware(): array
+    {
+        return [
+            new Middleware(SetCacheHeaders::using('private;no_store'), only: ['index', 'show', 'download']),
+        ];
     }
 }
