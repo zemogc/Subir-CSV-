@@ -10,15 +10,29 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FileUploadController extends Controller implements HasMiddleware
 {
+    /** Tamaño máximo de un CSV, en KB (regla `max` de la validación). */
+    public const MAX_KILOBYTES = 2048;
+
+    /**
+     * Mensaje para un archivo demasiado grande cuando no llega a la validación: PHP lo
+     * descartó (upload_max_filesize), la petición supera post_max_size (bootstrap/app.php)
+     * o el navegador lo detecta antes de enviarlo (resources/js/upload-size.js).
+     */
+    public const FILE_TOO_LARGE_MESSAGE = 'El archivo no se pudo subir: el tamaño máximo es 2 MB.';
+
     /** Formulario de carga y lista de los CSV del usuario. */
     public function index(Request $request): View|RedirectResponse
     {
-        $uploads = $request->user()->uploads()->latest()->paginate(10);
+        // created_at tiene resolución de segundos: sin desempate por id, dos cargas del
+        // mismo segundo salen de la más vieja a la más nueva y las páginas no son estables.
+        $uploads = $request->user()->uploads()->latest()->latest('id')->paginate(10);
 
         // Una página que ya no existe (enlace viejo, o se borró el último archivo de la última
         // página) no está vacía porque el usuario no tenga archivos: se va a la última que hay.
@@ -31,13 +45,14 @@ class FileUploadController extends Controller implements HasMiddleware
 
         return view('upload', [
             'uploads' => $uploads,
+            'maxBytes' => self::MAX_KILOBYTES * 1024,
         ]);
     }
 
     public function upload(Request $request): RedirectResponse
     {
         $request->validate([
-            'csv_file' => 'required|file|mimes:csv,txt|max:2048',
+            'csv_file' => 'required|file|mimes:csv,txt|max:'.self::MAX_KILOBYTES,
         ], [
             'csv_file.required' => 'Selecciona un archivo CSV.',
             'csv_file.file' => 'Selecciona un archivo CSV.',
@@ -45,7 +60,7 @@ class FileUploadController extends Controller implements HasMiddleware
             'csv_file.max' => 'El archivo supera el tamaño máximo de 2 MB.',
             // PHP descarta el archivo si supera upload_max_filesize: el mensaje por defecto
             // ("failed to upload") no le dice al usuario que el problema es el tamaño.
-            'csv_file.uploaded' => 'El archivo no se pudo subir: el tamaño máximo es 2 MB.',
+            'csv_file.uploaded' => self::FILE_TOO_LARGE_MESSAGE,
         ]);
 
         // Disco local (privado) y nombre generado por el servidor, nunca el del cliente:
@@ -90,7 +105,13 @@ class FileUploadController extends Controller implements HasMiddleware
     {
         $this->authorizeOwner($request, $upload);
 
-        return Storage::disk('local')->download($upload->path, $upload->original_name);
+        $name = $upload->original_name;
+
+        return Storage::disk('local')->download($upload->path, $name, [
+            'Content-Disposition' => HeaderUtils::makeDisposition(
+                HeaderUtils::DISPOSITION_ATTACHMENT, $name, self::asciiFallbackName($name)
+            ),
+        ]);
     }
 
     public function destroy(Request $request, Upload $upload): RedirectResponse
@@ -111,6 +132,25 @@ class FileUploadController extends Controller implements HasMiddleware
     private static function pageQuery(int $page): array
     {
         return $page > 1 ? ['page' => $page] : [];
+    }
+
+    /**
+     * Nombre ASCII para el parámetro `filename` (el nombre real va en `filename*`).
+     * El de Laravel (Str::ascii) queda vacío con emojis, hebreo o chino; sin extensión,
+     * Symfony usa entonces el nombre original como respaldo y lanza una excepción (500),
+     * y con extensión el respaldo es solo ".csv". Aquí se usa "archivo" en esos casos.
+     */
+    private static function asciiFallbackName(string $name): string
+    {
+        $ascii = trim((string) preg_replace('/[^\x20-\x7e]|[%\/\\\\]/', '', Str::ascii($name)));
+
+        if (pathinfo($ascii, PATHINFO_FILENAME) === '') {
+            $extension = pathinfo($ascii, PATHINFO_EXTENSION);
+
+            return 'archivo.'.($extension !== '' ? $extension : 'csv');
+        }
+
+        return $ascii;
     }
 
     /**
