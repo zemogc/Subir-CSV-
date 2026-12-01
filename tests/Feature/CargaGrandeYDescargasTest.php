@@ -4,8 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\Upload;
 use App\Models\User;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Middleware\ValidatePostSize;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -35,10 +36,13 @@ class CargaGrandeYDescargasTest extends TestCase
         return $bytes + 1;
     }
 
-    /** Aplica la comprobación CSRF real (en pruebas Laravel la omite). */
+    /**
+     * Aplica la comprobación CSRF real (en pruebas Laravel la omite). El middleware del
+     * grupo web es PreventRequestForgery; ValidateCsrfToken es un alias obsoleto.
+     */
     private function enforceCsrf(): void
     {
-        $this->app->instance(ValidateCsrfToken::class, new class($this->app, $this->app['encrypter']) extends ValidateCsrfToken
+        $this->app->instance(PreventRequestForgery::class, new class($this->app, $this->app['encrypter']) extends PreventRequestForgery
         {
             protected function runningUnitTests()
             {
@@ -76,6 +80,26 @@ class CargaGrandeYDescargasTest extends TestCase
         $response->assertSessionHasErrors(['csv_file' => self::TOO_LARGE]);
         $this->get('/upload')->assertOk()->assertSee(self::TOO_LARGE);
         $this->assertSame(0, Upload::count());
+    }
+
+    public function test_web_group_has_a_single_csrf_check_after_the_post_size_check(): void
+    {
+        $this->get('/up');
+        $web = $this->app['router']->getMiddlewareGroups()['web'];
+        $csrf = array_values(array_filter($web, fn ($m) => is_a($m, PreventRequestForgery::class, true)));
+
+        $this->assertSame([PreventRequestForgery::class], $csrf);
+        $this->assertGreaterThan(
+            array_search(ValidatePostSize::class, $web, true),
+            array_search(PreventRequestForgery::class, $web, true)
+        );
+    }
+
+    public function test_a_normal_post_without_token_is_still_rejected(): void
+    {
+        $this->enforceCsrf();
+
+        $this->actingAs(User::factory()->create())->post('/upload')->assertStatus(419);
     }
 
     public function test_other_routes_over_post_max_size_keep_the_413_response(): void
