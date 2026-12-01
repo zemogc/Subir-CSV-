@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Upload;
 use App\Support\CsvReader;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -24,6 +26,8 @@ class FileUploadController extends Controller
      */
     public const FILE_TOO_LARGE_MESSAGE = 'El archivo no se pudo subir: el tamaño máximo es 2 MB.';
 
+    public const EMPTY_FILE_MESSAGE = 'El archivo está vacío o no es un CSV válido.';
+
     /** Formulario de carga y lista de los CSV del usuario. */
     public function index(Request $request): View
     {
@@ -38,7 +42,13 @@ class FileUploadController extends Controller
     public function upload(Request $request): RedirectResponse
     {
         $request->validate([
-            'csv_file' => 'required|file|mimes:csv,txt|max:'.self::MAX_KILOBYTES,
+            // Un archivo de 0 bytes es application/x-empty, sin extensión: mimes lo rechazaba
+            // como "no es un CSV o TXT". bail: se avisa que está vacío y no se sigue validando.
+            'csv_file' => ['bail', 'required', 'file', function (string $attribute, UploadedFile $file, Closure $fail) {
+                if ($file->getSize() === 0) {
+                    $fail(self::EMPTY_FILE_MESSAGE);
+                }
+            }, 'mimes:csv,txt', 'max:'.self::MAX_KILOBYTES],
         ], [
             'csv_file.required' => 'Selecciona un archivo CSV.',
             'csv_file.file' => 'Selecciona un archivo CSV.',
@@ -61,7 +71,7 @@ class FileUploadController extends Controller
         if ($summary['columns'] === 0) {
             Storage::disk('local')->delete($path);
 
-            return back()->withErrors(['csv_file' => 'El archivo está vacío o no es un CSV válido.']);
+            return back()->withErrors(['csv_file' => self::EMPTY_FILE_MESSAGE]);
         }
 
         $request->user()->uploads()->create([

@@ -6,8 +6,8 @@ use Generator;
 
 /**
  * Lectura en streaming de un CSV: detecta el delimitador (coma, punto y coma, tabulación),
- * ignora el BOM de UTF-8 y las líneas vacías, acepta finales de línea CRLF, LF y CR (Mac clásico),
- * y nunca carga el archivo completo en memoria.
+ * ignora el BOM de UTF-8, las líneas vacías y la línea "sep=" de Excel, acepta finales de línea
+ * CRLF, LF y CR (Mac clásico), y nunca carga el archivo completo en memoria.
  */
 class CsvReader
 {
@@ -21,6 +21,11 @@ class CsvReader
             fclose($handle);
         }
         $line = self::stripBom($line);
+
+        // Excel toma una primera línea "sep=;" como el separador del archivo y no la muestra.
+        if (preg_match('/^sep=([^"\r\n])\r?\n?$/i', $line, $hint)) {
+            return $hint[1];
+        }
 
         // Las comillas alternan dentro/fuera ("" escapado alterna dos veces): solo se cuentan
         // los separadores que quedan fuera de un campo entre comillas.
@@ -71,6 +76,8 @@ class CsvReader
             return;
         }
 
+        $legacy = self::legacyEncoding($absolutePath);
+
         try {
             $first = true;
             // @: un UTF-16 dañado hace que el filtro iconv avise y corte la lectura ahí.
@@ -81,11 +88,14 @@ class CsvReader
                 if ($first) {
                     $row[0] = self::stripBom((string) $row[0]);
                     $first = false;
+                    if (count($row) === 2 && strcasecmp($row[0], 'sep=') === 0 && $row[1] === '') {
+                        continue; // línea "sep=;" de Excel: no es la cabecera
+                    }
                 }
                 if (trim(implode('', $row)) === '') {
                     continue; // fila sin datos (p. ej. ";;" que exporta Excel)
                 }
-                yield array_map(self::toUtf8(...), $row);
+                yield array_map(fn (?string $cell) => self::toUtf8($cell, $legacy), $row);
             }
         } finally {
             fclose($handle);
@@ -139,12 +149,31 @@ class CsvReader
         return ['header' => $header, 'rows' => $rows];
     }
 
-    /** Excel en español guarda los CSV en Windows-1252 si no se elige "CSV UTF-8". */
-    private static function toUtf8(?string $cell): ?string
+    /**
+     * Excel en español guarda los CSV en Windows-1252 si no se elige "CSV UTF-8"; el "CSV
+     * (Macintosh)" de Excel para Mac, en Mac Roman (ver legacyEncoding()).
+     */
+    private static function toUtf8(?string $cell, string $legacy = 'Windows-1252'): ?string
     {
-        return $cell === null || mb_check_encoding($cell, 'UTF-8')
-            ? $cell
-            : mb_convert_encoding($cell, 'UTF-8', 'Windows-1252');
+        if ($cell === null || mb_check_encoding($cell, 'UTF-8')) {
+            return $cell;
+        }
+        // mbstring no trae Mac Roman; @: el iconv de musl (Alpine) tampoco, y entonces Windows-1252.
+        $converted = $legacy === 'MACINTOSH' ? @iconv('MACINTOSH', 'UTF-8', $cell) : false;
+
+        return $converted !== false ? $converted : mb_convert_encoding($cell, 'UTF-8', 'Windows-1252');
+    }
+
+    /**
+     * Codificación de las celdas que no son UTF-8. El "CSV (Macintosh)" de Excel es el único que
+     * termina las líneas solo con CR, y viene en Mac Roman: leído como Windows-1252, "Bogotá"
+     * se veía "Bogot‡" y "Cañasgordas", "Ca–asgordas".
+     */
+    private static function legacyEncoding(string $absolutePath): string
+    {
+        $start = (string) @file_get_contents($absolutePath, false, null, 0, 8192);
+
+        return str_contains($start, "\r") && ! str_contains($start, "\n") ? 'MACINTOSH' : 'Windows-1252';
     }
 
     private static function stripBom(string $text): string
