@@ -15,13 +15,18 @@
             @endif
 
             <div class="p-6 bg-white shadow sm:rounded-lg">
-                <form action="{{ route('upload.csv') }}" method="POST" enctype="multipart/form-data" class="space-y-4">
+                {{-- resources/js/upload-size.js comprueba el tamaño antes de enviar: un archivo enorme
+                     no se sube entero solo para que el servidor lo rechace. --}}
+                <form action="{{ route('upload.csv') }}" method="POST" enctype="multipart/form-data" class="space-y-4"
+                      data-max-file-bytes="{{ $maxBytes }}"
+                      data-file-too-large="{{ \App\Http\Controllers\FileUploadController::FILE_TOO_LARGE_MESSAGE }}">
                     @csrf
                     <div>
                         <x-input-label for="csv_file" value="Archivo CSV (máx. 2 MB; separador coma, punto y coma o tabulación)" />
                         <input id="csv_file" type="file" name="csv_file" accept=".csv,.txt" required
                                class="mt-2 block w-full text-sm text-gray-700 border border-gray-300 rounded-md cursor-pointer">
                         <x-input-error :messages="$errors->get('csv_file')" class="mt-2" />
+                        <p id="csv_file_size_error" class="mt-2 text-sm text-red-600" role="alert" hidden></p>
                     </div>
                     <x-primary-button>Subir</x-primary-button>
                 </form>

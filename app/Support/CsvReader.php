@@ -60,7 +60,8 @@ class CsvReader
 
         try {
             $first = true;
-            while (($row = fgetcsv($handle, 0, $delimiter, '"', '')) !== false) {
+            // @: un UTF-16 dañado hace que el filtro iconv avise y corte la lectura ahí.
+            while (($row = @fgetcsv($handle, 0, $delimiter, '"', '')) !== false) {
                 if ($row === [null]) {
                     continue; // línea vacía
                 }
@@ -144,13 +145,34 @@ class CsvReader
         return str_starts_with($text, "\xEF\xBB\xBF") ? substr($text, 3) : $text;
     }
 
-    /** @return resource|false */
+    /**
+     * Abre el CSV y deja el flujo en UTF-8 sin BOM. El BOM se quita antes de fgetcsv: si no,
+     * las comillas del primer campo (`"Apellido, Nombre"`, como exporta PowerShell) no están
+     * al inicio del campo y se leen como texto. Excel guarda "Texto Unicode" en UTF-16 con BOM:
+     * se convierte al leer (un UTF-16 dañado termina donde está el error, ver rows()).
+     *
+     * @return resource|false
+     */
     private static function open(string $absolutePath)
     {
         $handle = fopen($absolutePath, 'r');
-        if ($handle !== false) {
-            LoneCarriageReturnFilter::attach($handle);
+        if ($handle === false) {
+            return false;
         }
+
+        $start = (string) fread($handle, 3);
+        $utf16 = match (substr($start, 0, 2)) {
+            "\xFF\xFE" => 'UTF-16LE',
+            "\xFE\xFF" => 'UTF-16BE',
+            default => null,
+        };
+        if ($utf16 !== null) {
+            fseek($handle, 2);
+            stream_filter_append($handle, "convert.iconv.{$utf16}/UTF-8", STREAM_FILTER_READ);
+        } elseif ($start !== "\xEF\xBB\xBF") {
+            rewind($handle);
+        }
+        LoneCarriageReturnFilter::attach($handle);
 
         return $handle;
     }
