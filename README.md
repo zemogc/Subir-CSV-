@@ -8,7 +8,7 @@ procese los datos.
 ![PHP](https://img.shields.io/badge/PHP-8.3%2B-777BB4?logo=php&logoColor=white)
 ![Laravel](https://img.shields.io/badge/Laravel-13-FF2D20?logo=laravel&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3-06B6D4?logo=tailwindcss&logoColor=white)
-![Pruebas](https://img.shields.io/badge/pruebas-32_pasando-2ea44f)
+![Pruebas](https://img.shields.io/badge/pruebas-58_pasando-2ea44f)
 
 ## Funcionalidades
 
@@ -18,8 +18,9 @@ procese los datos.
   inicio de sesión.
 - **Validación** del archivo: obligatorio, extensión `csv` o `txt` y máximo 2 MB. Los archivos vacíos
   se rechazan.
-- **Detección automática** del separador (coma, punto y coma o tabulación) y del BOM de UTF-8, típicos
-  de los CSV exportados desde Excel.
+- **Detección automática** del separador (coma, punto y coma o tabulación) y de los formatos que
+  exporta Excel: UTF-8 con BOM, UTF-16 («Texto Unicode»), Windows-1252 (tildes de «CSV delimitado
+  por comas») y finales de línea CR de «CSV (Macintosh)». Las filas vacías se ignoran.
 - **Almacenamiento privado** en `storage/app/private/uploads` con un nombre generado por el servidor
   (nunca el del cliente): ningún CSV queda accesible por URL.
 - **Mis archivos:** lista paginada con filas y columnas, vista previa de las primeras 50 filas,
@@ -78,18 +79,27 @@ php artisan test        # autenticación, perfil y carga de CSV
 vendor/bin/pint --test  # estilo de código (vendor/bin/pint para corregir)
 ```
 
-`tests/Feature/FileUploadTest.php` cubre la redirección de visitantes, el acceso al formulario y la
-carga de un CSV sobre un disco falso (`Storage::fake`).
+Las pruebas de carga usan un disco falso (`Storage::fake`) y SQLite en memoria:
+
+| Archivo | Qué cubre |
+| --- | --- |
+| `tests/Feature/FileUploadTest.php` | acceso de visitantes, carga, vista previa, descarga, eliminación, aislamiento entre usuarios y borrado de los CSV al eliminar la cuenta |
+| `tests/Feature/CsvReaderFormatosTest.php` | separadores dentro de encabezados entre comillas, Windows-1252, filas de celdas vacías y archivos con solo BOM |
+| `tests/Feature/CsvBomUtf16YCamposEnArregloTest.php` | BOM de UTF-8 seguido de comillas, UTF-16 de Excel y contraseñas enviadas como arreglo |
+| `tests/Feature/CsvFinesDeLineaYLimitesTest.php` | finales de línea CR, LF y CRLF (también partidos entre bloques), mensajes en español y vista previa con filas irregulares |
+| `tests/Feature/CargaGrandeYDescargasTest.php` | peticiones que superan `post_max_size`, límite en el formulario, nombres de descarga sin ASCII y orden de la lista |
+| `tests/Feature/Auth/*`, `ProfileTest.php` | autenticación y perfil de Breeze |
 
 ## Estructura
 
 ```text
 app/Http/Controllers/FileUploadController.php   # listar, subir, previsualizar, descargar, eliminar
 app/Support/CsvReader.php                       # detección de separador, resumen y vista previa en streaming
+app/Support/LoneCarriageReturnFilter.php        # filtro de flujo que convierte los CR sueltos en LF
 app/Models/Upload.php                           # metadatos de cada archivo (dueño, nombre, filas, columnas)
 routes/web.php                                  # rutas /upload (protegidas con auth)
 resources/views/upload*.blade.php               # formulario, lista y vista previa
-tests/Feature/FileUploadTest.php                # pruebas de la carga y del control de acceso
+tests/Feature/                                  # pruebas de la carga, los formatos y el control de acceso
 ```
 
 ## Integración continua
