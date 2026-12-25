@@ -20,7 +20,8 @@ procese los datos.
   se rechazan.
 - **Detección automática** del separador (coma, punto y coma o tabulación) y de los formatos que
   exporta Excel: UTF-8 con BOM, UTF-16 («Texto Unicode»), Windows-1252 (tildes de «CSV delimitado
-  por comas») y finales de línea CR de «CSV (Macintosh)». Las filas vacías se ignoran.
+  por comas») y finales de línea CR de «CSV (Macintosh)». Una primera línea `sep=;` (o `sep=,`,
+  `sep=|`…) fija el separador y no se cuenta como cabecera. Las filas vacías se ignoran.
 - **Almacenamiento privado** en `storage/app/private/uploads` con un nombre generado por el servidor
   (nunca el del cliente): ningún CSV queda accesible por URL.
 - **Mis archivos:** lista paginada con filas y columnas, vista previa de las primeras 50 filas,
@@ -87,6 +88,7 @@ Las pruebas de carga usan un disco falso (`Storage::fake`) y SQLite en memoria:
 | `tests/Feature/CsvReaderFormatosTest.php` | separadores dentro de encabezados entre comillas, Windows-1252, filas de celdas vacías y archivos con solo BOM |
 | `tests/Feature/CsvBomUtf16YCamposEnArregloTest.php` | BOM de UTF-8 seguido de comillas, UTF-16 de Excel y contraseñas enviadas como arreglo |
 | `tests/Feature/CsvFinesDeLineaYLimitesTest.php` | finales de línea CR, LF y CRLF (también partidos entre bloques), mensajes en español y vista previa con filas irregulares |
+| `tests/Feature/CsvConLineaSepTest.php` | primera línea `sep=` de Excel: separador declarado, cabecera real y archivo con solo esa línea |
 | `tests/Feature/CargaGrandeYDescargasTest.php` | peticiones que superan `post_max_size`, límite en el formulario, nombres de descarga sin ASCII y orden de la lista |
 | `tests/Feature/Auth/*`, `ProfileTest.php` | autenticación y perfil de Breeze |
 

@@ -22,6 +22,11 @@ class CsvReader
         }
         $line = self::stripBom($line);
 
+        // Excel escribe y respeta una primera línea "sep=;" que declara el separador
+        if (($declared = self::declaredDelimiter($line)) !== null) {
+            return $declared;
+        }
+
         // Las comillas alternan dentro/fuera ("" escapado alterna dos veces): solo se cuentan
         // los separadores que quedan fuera de un campo entre comillas.
         $outside = implode('', array_filter(explode('"', $line), fn ($k) => $k % 2 === 0, ARRAY_FILTER_USE_KEY));
@@ -81,6 +86,11 @@ class CsvReader
                 if ($first) {
                     $row[0] = self::stripBom((string) $row[0]);
                     $first = false;
+                    // La línea "sep=;" no es la cabecera: antes se contaba como tal y la
+                    // cabecera real quedaba como la primera fila de datos
+                    if (self::declaredDelimiter(implode($delimiter, $row)) === $delimiter) {
+                        continue;
+                    }
                 }
                 if (trim(implode('', $row)) === '') {
                     continue; // fila sin datos (p. ej. ";;" que exporta Excel)
@@ -145,6 +155,15 @@ class CsvReader
         return $cell === null || mb_check_encoding($cell, 'UTF-8')
             ? $cell
             : mb_convert_encoding($cell, 'UTF-8', 'Windows-1252');
+    }
+
+    /**
+     * El separador de una línea "sep=X" (sin distinguir mayúsculas, con o sin salto de línea),
+     * o null si la línea no es esa indicación. Las comillas no se aceptan como separador.
+     */
+    private static function declaredDelimiter(string $line): ?string
+    {
+        return preg_match('/^sep=([^"\r\n])(?:\r\n|\r|\n)?$/i', $line, $match) ? $match[1] : null;
     }
 
     private static function stripBom(string $text): string
